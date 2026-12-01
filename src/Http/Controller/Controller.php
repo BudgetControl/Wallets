@@ -47,10 +47,17 @@ class Controller {
             }
         }
 
-        // if credit card revolving, installement_value
         if($data['type'] === Wallet::creditCardRevolving->value) {
-            if(!isset($data['installement_value'])) {
-                throw new NotValidWalletException('Credit card revolving must have installement_value');
+            $installmentType = $data['installement_type'] ?? 'fixed';
+            $installmentValue = $data['installement_value'] ?? null;
+            if (!in_array($installmentType, ['fixed', 'percentage'], true)) {
+                throw new NotValidWalletException('Installment type must be fixed or percentage');
+            }
+            if (!is_numeric($installmentValue) || !is_finite((float) $installmentValue) || (float) $installmentValue <= 0) {
+                throw new NotValidWalletException('Installment value must be positive');
+            }
+            if ($installmentType === 'percentage' && (float) $installmentValue > 100) {
+                throw new NotValidWalletException('Installment percentage must not exceed 100');
             }
         }
 
