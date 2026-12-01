@@ -106,7 +106,7 @@ class WalletCrudTest extends BaseCase
         $resultBody = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id'], $wallet->toArray());
         $bodyParams = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id'], $bodyParams);
 
-        $this->assertEquals($bodyParams, $resultBody);
+        $this->assertEquals($bodyParams + ['installement_type' => 'fixed'], $resultBody);
     }
     
 

@@ -79,15 +79,16 @@ class WalletController extends Controller {
         $wallet->color = $bodyParams['color'];
         $wallet->type = $bodyParams['type'];
         $wallet->currency = $bodyParams['currency'];
-        $wallet->exclude_from_stats = $bodyParams['exclude_from_stats'];
+        $wallet->exclude_from_stats = $bodyParams['exclude_from_stats'] ?? false;
         $wallet->installement_value = $bodyParams['installement_value'];
+        $wallet->installement_type = $bodyParams['installement_type'] ?? 'fixed';
         $wallet->payment_account = $bodyParams['payment_account'];
         $wallet->closing_date = $bodyParams['closing_date'];
         $wallet->invoice_date = $bodyParams['invoice_date'];
         $wallet->installement = $this->isInstillamentWallet($bodyParams['type']);
-        $wallet->sorting = $bodyParams['sorting'];
-        $wallet->credit_limit = $bodyParams['credit_limit'];
-        $wallet->voucher_value = $bodyParams['voucher_value'];
+        $wallet->sorting = $bodyParams['sorting'] ?? 0;
+        $wallet->credit_limit = $bodyParams['credit_limit'] ?? null;
+        $wallet->voucher_value = $bodyParams['voucher_value'] ?? null;
         $wallet->workspace_id = $workspaceId;
         $wallet->balance = $bodyParams['balance'] ?? 0;
         $wallet->save();
@@ -121,7 +122,6 @@ class WalletController extends Controller {
     public function update(Request $request, Response $response, $argv): Response
     {
         $bodyParams = $request->getParsedBody();
-        $this->validate($bodyParams);
 
         $id = $argv['uuid'];
         $wallet = Wallet::where('uuid', $id)->first();
@@ -129,9 +129,12 @@ class WalletController extends Controller {
             return response(['message' => 'Wallet not found'], 404);
         }
 
+        $bodyParams['installement_type'] = $bodyParams['installement_type'] ?? $wallet->installement_type ?? 'fixed';
+        $this->validate($bodyParams);
         $bodyParams['installement'] = $this->isInstillamentWallet($bodyParams['type']);
 
         $wallet->fill($bodyParams);
+        $wallet->installement_type = $bodyParams['installement_type'];
         $wallet->save();
         return response($wallet->toArray(), 200);
     }
