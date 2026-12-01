@@ -5,11 +5,14 @@ namespace Budgetcontrol\Test;
 use Budgetcontrol\Wallet\Http\Controller\WalletController;
 use Budgetcontrol\Wallet\Exceptions\NotValidWalletException;
 use Illuminate\Database\Capsule\Manager as DB;
+use Illuminate\Database\ConnectionResolverInterface;
+use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\Schema\Blueprint;
 use PHPUnit\Framework\Attributes\DataProvider;
 use PHPUnit\Framework\TestCase;
 use Slim\Psr7\Factory\ServerRequestFactory;
 use Slim\Psr7\Response;
+use ReflectionProperty;
 
 $loader = require (getenv('WALLETS_TEST_AUTOLOAD') ?: __DIR__ . '/../vendor/autoload.php');
 $loader->addPsr4('Budgetcontrol\\Wallet\\', __DIR__ . '/../src/');
@@ -17,15 +20,25 @@ $loader->addPsr4('Budgetcontrol\\Wallet\\', __DIR__ . '/../src/');
 final class RevolvingInstallmentTest extends TestCase
 {
     private DB $db;
+    private ReflectionProperty $capsuleInstance;
+    private ?DB $previousCapsule;
+    private ?ConnectionResolverInterface $previousResolver;
+    private mixed $previousDispatcher;
     private ?string $previousAppKey;
 
     protected function setUp(): void
     {
+        parent::setUp();
+        $this->capsuleInstance = new ReflectionProperty(DB::class, 'instance');
+        $this->previousCapsule = $this->capsuleInstance->getValue();
+        $this->previousResolver = Model::getConnectionResolver();
+        $this->previousDispatcher = Model::getEventDispatcher();
         $this->previousAppKey = $_ENV['APP_KEY'] ?? null;
         $_ENV['APP_KEY'] = 'base64:' . base64_encode(str_repeat('k', 32));
         $this->db = new DB();
         $this->db->addConnection(['driver' => 'sqlite', 'database' => ':memory:']);
         $this->db->setAsGlobal();
+        Model::unsetEventDispatcher();
         $this->db->bootEloquent();
         $this->db->schema()->create('wallets', function (Blueprint $table): void {
             $table->increments('id');
@@ -53,12 +66,27 @@ final class RevolvingInstallmentTest extends TestCase
 
     protected function tearDown(): void
     {
-        if ($this->previousAppKey === null) {
-            unset($_ENV['APP_KEY']);
-        } else {
-            $_ENV['APP_KEY'] = $this->previousAppKey;
+        try {
+            $this->db->getConnection()->disconnect();
+        } finally {
+            $this->capsuleInstance->setValue(null, $this->previousCapsule);
+            if ($this->previousResolver === null) {
+                Model::unsetConnectionResolver();
+            } else {
+                Model::setConnectionResolver($this->previousResolver);
+            }
+            if ($this->previousDispatcher === null) {
+                Model::unsetEventDispatcher();
+            } else {
+                Model::setEventDispatcher($this->previousDispatcher);
+            }
+            if ($this->previousAppKey === null) {
+                unset($_ENV['APP_KEY']);
+            } else {
+                $_ENV['APP_KEY'] = $this->previousAppKey;
+            }
+            parent::tearDown();
         }
-        $this->db->getConnection()->disconnect();
     }
 
     public function testCreatesAndReturnsThePercentageConfiguration(): void
