@@ -27,6 +27,9 @@ class Controller {
 
     protected function validate(array $data): void
     {
+        if (isset($data['balance']) && (!is_numeric($data['balance']) || !is_finite((float) $data['balance']))) {
+            throw new NotValidWalletException('Invalid balance');
+        }
         if(!in_array($data['type'], Wallet::types()) ) {
             throw new NotValidWalletException('Invalid wallet type');
         }

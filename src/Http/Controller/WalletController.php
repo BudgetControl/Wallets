@@ -10,6 +10,7 @@ use Psr\Http\Message\ResponseInterface as Response;
 use Psr\Http\Message\ServerRequestInterface as Request;
 use Budgetcontrol\Library\Model\Wallet;
 use Webit\Wrapper\BcMath\BcMathNumber;
+use Illuminate\Database\Capsule\Manager as DB;
 
 class WalletController extends Controller {
 
@@ -23,7 +24,7 @@ class WalletController extends Controller {
      */
     public function index(Request $request, Response $response, $argv): Response
     {
-        $wallets = Wallet::where('workspace_id', $argv['wsid']);
+        $wallets = Wallet::from('aggregated_balances as wallets')->where('workspace_id', $argv['wsid']);
 
         // get filter by query params
         $filter = $request->getQueryParams()['filter'] ?? null;
@@ -54,7 +55,7 @@ class WalletController extends Controller {
             return response(['message' => 'No wallets found'], 404);
         }
 
-        return response($wallets->toArray(), 200);
+        return response($wallets->makeHidden(['opening_balance', 'payee_balance', 'goal_balance'])->toArray(), 200);
     }
 
 
@@ -91,9 +92,10 @@ class WalletController extends Controller {
         $wallet->voucher_value = $bodyParams['voucher_value'] ?? null;
         $wallet->workspace_id = $workspaceId;
         $wallet->balance = $bodyParams['balance'] ?? 0;
+        $wallet->opening_balance = $wallet->getAttributes()['balance'];
         $wallet->save();
 
-        return response($wallet->toArray(), 201);
+        return response($this->readWallet($wallet->uuid, (int) $workspaceId)->toArray(), 201);
     }
 
     /**
@@ -107,7 +109,8 @@ class WalletController extends Controller {
     public function show(Request $request, Response $response, $argv): Response
     {
         $id = $argv['uuid'];
-        $wallet = Wallet::where('uuid', $id)->first();
+        $wallet = $this->readWallet($id, (int) $argv['wsid']);
+        if (!$wallet) return response(['message' => 'Wallet not found'], 404);
         return response($wallet->toArray(), 200);
     }
 
@@ -121,22 +124,29 @@ class WalletController extends Controller {
      */
     public function update(Request $request, Response $response, $argv): Response
     {
-        $bodyParams = $request->getParsedBody();
+        return DB::connection()->transaction(function () use ($request, $argv): Response {
+            $bodyParams = $request->getParsedBody();
 
-        $id = $argv['uuid'];
-        $wallet = Wallet::where('uuid', $id)->first();
-        if(!$wallet) {
-            return response(['message' => 'Wallet not found'], 404);
-        }
+            $id = $argv['uuid'];
+            $wallet = Wallet::where('workspace_id', $argv['wsid'])->where('uuid', $id)->lockForUpdate()->first();
+            if(!$wallet) {
+                return response(['message' => 'Wallet not found'], 404);
+            }
 
-        $bodyParams['installement_type'] = $bodyParams['installement_type'] ?? $wallet->installement_type ?? 'fixed';
-        $this->validate($bodyParams);
-        $bodyParams['installement'] = $this->isInstillamentWallet($bodyParams['type']);
+            $bodyParams['installement_type'] = $bodyParams['installement_type'] ?? $wallet->installement_type ?? 'fixed';
+            $this->validate($bodyParams);
+            $bodyParams['installement'] = $this->isInstillamentWallet($bodyParams['type']);
 
-        $wallet->fill($bodyParams);
-        $wallet->installement_type = $bodyParams['installement_type'];
-        $wallet->save();
-        return response($wallet->toArray(), 200);
+            $balance = $bodyParams['balance'] ?? null;
+            unset($bodyParams['balance'], $bodyParams['opening_balance'], $bodyParams['workspace_id'], $bodyParams['uuid'], $bodyParams['id']);
+            $wallet->fill($bodyParams);
+            $wallet->installement_type = $bodyParams['installement_type'];
+            if ($balance !== null && !$this->isBankLinked($wallet)) {
+                $this->setManualBalance($wallet, $balance);
+            }
+            $wallet->save();
+            return response($this->readWallet($wallet->uuid, (int) $argv['wsid'])->toArray(), 200);
+        });
     }
 
     /**
@@ -200,7 +210,7 @@ class WalletController extends Controller {
         $wallet->archived = false;
         $wallet->save();
 
-        return response($wallet->toArray(), 200);
+        return response($this->readWallet($wallet->uuid, (int) $argv['wsid'])->toArray(), 200);
     }
 
     /**
@@ -222,7 +232,7 @@ class WalletController extends Controller {
         $wallet->sorting = $request->getParsedBody()['sorting'];
         $wallet->save();
 
-        return response($wallet->toArray(), 200);
+        return response($this->readWallet($wallet->uuid, (int) $argv['wsid'])->toArray(), 200);
     }
 
     /**
@@ -237,21 +247,45 @@ class WalletController extends Controller {
      */
     public function balance(Request $request, Response $response, $argv): Response
     {
-        $id = $argv['uuid'];
-        $wallet = Wallet::where('uuid', $id)->first();
-        if(!$wallet) {
-            return response(['message' => 'Wallet not found'], 404);
+        $amount = $request->getParsedBody()['amount'] ?? null;
+        if (!is_numeric($amount) || !is_finite((float) $amount)) {
+            return response(['message' => 'Invalid balance'], 422);
         }
+        return DB::connection()->transaction(function () use ($argv, $amount): Response {
+            $wallet = Wallet::where('workspace_id', $argv['wsid'])->where('uuid', $argv['uuid'])->lockForUpdate()->first();
+            if (!$wallet) return response(['message' => 'Wallet not found'], 404);
+            if ($this->isBankLinked($wallet)) {
+                return response(['message' => 'The bank manages this wallet balance'], 409);
+            }
+            $this->setManualBalance($wallet, $amount);
+            $wallet->save();
+            return response($this->readWallet($wallet->uuid, (int) $argv['wsid'])->toArray(), 200);
+        });
+    }
 
-        $wallet->balance = $request->getParsedBody()['amount'];
+    private function readWallet(string $uuid, int $workspaceId): ?Wallet
+    {
+        return Wallet::from('aggregated_balances as wallets')->where('workspace_id', $workspaceId)
+            ->where('uuid', $uuid)->first()?->makeHidden(['opening_balance', 'payee_balance', 'goal_balance']);
+    }
 
-        $actualBalance = new BcMathNumber($wallet->balance);
-        $actualBalance->add($request->getParsedBody()['amount']);
+    private function isBankLinked(Wallet $wallet): bool
+    {
+        return DB::table('sync_account_settings')->where('workspace_id', $wallet->workspace_id)
+            ->where('account_id', $wallet->id)->exists();
+    }
 
-        $wallet->balance = $actualBalance->toFloat();
-        $wallet->save();
-
-        return response($wallet->toArray(), 200);
+    private function setManualBalance(Wallet $wallet, mixed $amount): void
+    {
+        if (!is_numeric($amount) || !is_finite((float) $amount)) {
+            throw new \InvalidArgumentException('Invalid balance');
+        }
+        // The shared model converts voucher units to money on assignment.
+        $converted = clone $wallet;
+        $converted->balance = (float) $amount;
+        $current = DB::table('aggregated_balances')->where('id', $wallet->id)->value('balance');
+        $opening = new BcMathNumber($wallet->opening_balance);
+        $wallet->opening_balance = $opening->add($converted->getAttributes()['balance'])->sub($current)->toFloat();
     }
 
 }

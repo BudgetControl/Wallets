@@ -13,9 +13,12 @@ use PHPUnit\Framework\TestCase;
 use Slim\Psr7\Factory\ServerRequestFactory;
 use Slim\Psr7\Response;
 use ReflectionProperty;
+use Phinx\Db\Adapter\SQLiteAdapter;
+use Symfony\Component\Console\Output\NullOutput;
 
 $loader = require (getenv('WALLETS_TEST_AUTOLOAD') ?: __DIR__ . '/../vendor/autoload.php');
 $loader->addPsr4('Budgetcontrol\\Wallet\\', __DIR__ . '/../src/');
+require_once (getenv('BUDGETCONTROL_BALANCE_MIGRATION') ?: __DIR__ . '/../vendor/budgetcontrol/schema-registry-service/resources/migrations/20261221000000_calculate_manual_wallet_balances.php');
 
 final class RevolvingInstallmentTest extends TestCase
 {
@@ -62,6 +65,12 @@ final class RevolvingInstallmentTest extends TestCase
             $table->timestamps();
             $table->softDeletes();
         });
+        $this->db->getConnection()->statement('CREATE TABLE sync_account_settings (account_id INTEGER, workspace_id INTEGER)');
+        $this->db->getConnection()->statement('CREATE TABLE entries (id INTEGER PRIMARY KEY, account_id INTEGER, workspace_id INTEGER, amount DECIMAL(20,2), type TEXT, confirmed BOOLEAN DEFAULT true, planned BOOLEAN DEFAULT false, deleted_at TEXT)');
+        $this->db->getConnection()->statement('CREATE VIEW aggregated_balances AS SELECT * FROM wallets');
+        $migration = new \CalculateManualWalletBalances('test', 20261221000000, null, new NullOutput());
+        $migration->setAdapter(new SQLiteAdapter(['adapter' => 'sqlite', 'connection' => $this->db->getConnection()->getPdo(), 'name' => ':memory:'], null, new NullOutput()));
+        $migration->up();
     }
 
     protected function tearDown(): void
@@ -126,6 +135,87 @@ final class RevolvingInstallmentTest extends TestCase
 
         self::assertSame('percentage', $updated['installement_type']);
         self::assertSame('Renamed card', $updated['name']);
+    }
+
+    public function testManualBalanceIncludesOpeningMovementsAndDeletion(): void
+    {
+        $wallet = $this->call('store', $this->payload(['balance' => 500]));
+        $id = $this->db->table('wallets')->where('uuid', $wallet['uuid'])->value('id');
+        $this->db->table('entries')->insert(['account_id' => $id, 'workspace_id' => 1, 'type' => 'expenses', 'amount' => -100]);
+        self::assertEquals(400, $this->call('show', [], $wallet['uuid'])['balance']);
+        $this->db->table('entries')->update(['amount' => -150]);
+        self::assertEquals(350, $this->call('show', [], $wallet['uuid'])['balance']);
+        $this->db->table('entries')->update(['deleted_at' => '2026-12-01']);
+        self::assertEquals(500, $this->call('show', [], $wallet['uuid'])['balance']);
+        self::assertArrayNotHasKey('opening_balance', $this->call('show', [], $wallet['uuid']));
+    }
+
+    public function testSettingAManualBalanceIsIdempotentAndFutureMovementsStillApply(): void
+    {
+        $wallet = $this->call('store', $this->payload(['balance' => 500]));
+        $id = $this->db->table('wallets')->where('uuid', $wallet['uuid'])->value('id');
+        $this->db->table('entries')->insert(['account_id' => $id, 'workspace_id' => 1, 'type' => 'expenses', 'amount' => -100]);
+        self::assertEquals(700, $this->call('balance', ['amount' => 700], $wallet['uuid'])['balance']);
+        self::assertEquals(700, $this->call('balance', ['amount' => 700], $wallet['uuid'])['balance']);
+        $this->db->table('entries')->update(['amount' => -110]);
+        self::assertEquals(690, $this->call('show', [], $wallet['uuid'])['balance']);
+    }
+
+    public function testWalletEditSetsTheRequestedCurrentBalance(): void
+    {
+        $wallet = $this->call('store', $this->payload(['balance' => 500]));
+        $id = $this->db->table('wallets')->where('uuid', $wallet['uuid'])->value('id');
+        $this->db->table('entries')->insert(['account_id' => $id, 'workspace_id' => 1, 'type' => 'expenses', 'amount' => -100]);
+        self::assertEquals(800, $this->call('update', $this->payload(['balance' => 800]), $wallet['uuid'])['balance']);
+        self::assertEquals(800, $this->call('show', [], $wallet['uuid'])['balance']);
+    }
+
+    public function testBankWalletKeepsItsSnapshotDuringEntryChangesAndWalletEdits(): void
+    {
+        $wallet = $this->call('store', $this->payload(['balance' => 1500]));
+        $id = $this->db->table('wallets')->where('uuid', $wallet['uuid'])->value('id');
+        $this->db->table('sync_account_settings')->insert(['account_id' => $id, 'workspace_id' => 1]);
+        $this->db->table('entries')->insert(['account_id' => $id, 'workspace_id' => 1, 'type' => 'expenses', 'amount' => -100]);
+        self::assertEquals(1500, $this->call('show', [], $wallet['uuid'])['balance']);
+        self::assertEquals(1500, $this->call('update', $this->payload(['balance' => -999]), $wallet['uuid'])['balance']);
+        $request = (new ServerRequestFactory())->createServerRequest('PATCH', '/')->withParsedBody(['amount' => 25]);
+        $response = (new WalletController())->balance($request, new Response(), ['wsid' => 1, 'uuid' => $wallet['uuid']]);
+        self::assertSame(409, $response->getStatusCode());
+        $this->db->table('entries')->delete();
+        $this->db->table('wallets')->where('id', $id)->update(['balance' => 1600]);
+        self::assertEquals(1600, $this->call('show', [], $wallet['uuid'])['balance']);
+    }
+
+    public function testBalanceEndpointCannotModifyAnotherWorkspace(): void
+    {
+        $wallet = $this->call('store', $this->payload());
+        $request = (new ServerRequestFactory())->createServerRequest('PATCH', '/')->withParsedBody(['amount' => 25]);
+        $response = (new WalletController())->balance($request, new Response(), ['wsid' => 2, 'uuid' => $wallet['uuid']]);
+        self::assertSame(404, $response->getStatusCode());
+        self::assertEquals(-1000, $this->call('show', [], $wallet['uuid'])['balance']);
+    }
+
+    public function testListReturnsTheSameCalculatedBalancesAsShow(): void
+    {
+        $wallet = $this->call('store', $this->payload(['balance' => 500]));
+        $id = $this->db->table('wallets')->where('uuid', $wallet['uuid'])->value('id');
+        $this->db->table('entries')->insert(['account_id' => $id, 'workspace_id' => 1, 'type' => 'expenses', 'amount' => -20]);
+        $list = $this->call('index', []);
+        self::assertCount(1, $list);
+        self::assertEquals(480, $list[0]['balance']);
+        self::assertArrayNotHasKey('opening_balance', $list[0]);
+    }
+
+    public function testVoucherOpeningAndCorrectionsAreConvertedExactlyOnce(): void
+    {
+        $wallet = $this->call('store', $this->payload(['type' => 'voucher', 'balance' => 20, 'voucher_value' => 5]));
+        self::assertEquals(100, $wallet['balance']['value_in_valut']);
+        $id = $this->db->table('wallets')->where('uuid', $wallet['uuid'])->value('id');
+        $this->db->table('entries')->insert(['account_id' => $id, 'workspace_id' => 1, 'type' => 'expenses', 'amount' => -10]);
+        self::assertEquals(18, $this->call('show', [], $wallet['uuid'])['balance']['value_in_voucher']);
+        $corrected = $this->call('balance', ['amount' => 30], $wallet['uuid']);
+        self::assertEquals(150, $corrected['balance']['value_in_valut']);
+        self::assertEquals(30, $corrected['balance']['value_in_voucher']);
     }
 
     #[DataProvider('invalidConfigurations')]
