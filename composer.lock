@@ -4,7 +4,7 @@
         "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
         "This file is @generated automatically"
     ],
-    "content-hash": "bc479060d96230a6bd01cf7f257b4085",
+    "content-hash": "1beb783554a6fb57dd638edae589e771",
     "packages": [
         {
             "name": "bref/bref",
@@ -5351,16 +5351,16 @@
     "packages-dev": [
         {
             "name": "budgetcontrol/schema-registry-service",
-            "version": "v1.6.0",
+            "version": "v1.7.0",
             "source": {
                 "type": "git",
                 "url": "https://github.com/BudgetControl/Schema-Registry-Service.git",
-                "reference": "af05e73ce12c17711f6a8976ea33bbb3d87f16cd"
+                "reference": "4ed89051b18d27da605c09a129114bd3f1601f06"
             },
             "dist": {
                 "type": "zip",
-                "url": "https://api.github.com/repos/BudgetControl/Schema-Registry-Service/zipball/af05e73ce12c17711f6a8976ea33bbb3d87f16cd",
-                "reference": "af05e73ce12c17711f6a8976ea33bbb3d87f16cd",
+                "url": "https://api.github.com/repos/BudgetControl/Schema-Registry-Service/zipball/4ed89051b18d27da605c09a129114bd3f1601f06",
+                "reference": "4ed89051b18d27da605c09a129114bd3f1601f06",
                 "shasum": ""
             },
             "require": {
@@ -5380,10 +5380,10 @@
             ],
             "description": "An API Schema Registry is a centralized service that manages and distributes database schema definitions",
             "support": {
-                "source": "https://github.com/BudgetControl/Schema-Registry-Service/tree/v1.6.0",
+                "source": "https://github.com/BudgetControl/Schema-Registry-Service/tree/v1.7.0",
                 "issues": "https://github.com/BudgetControl/Schema-Registry-Service/issues"
             },
-            "time": "2026-12-01T09:57:42+00:00"
+            "time": "2026-12-21T17:07:08+00:00"
         },
         {
             "name": "budgetcontrol/seeds",
