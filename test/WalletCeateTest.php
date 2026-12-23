@@ -63,7 +63,7 @@ class WalletCeateTest extends BaseCase
         $resultBody = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id', 'closing_date', 'invoice_date'], $resultBody);
         $bodyParams = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id', 'closing_date', 'invoice_date'], $bodyParams);
 
-        $this->assertEquals($bodyParams + ['installement_type' => 'fixed'], $resultBody);
+        $this->assertEquals($bodyParams + ['installement_type' => 'fixed', 'deleted_at' => null, 'metafield' => null, 'archived' => false], $resultBody);
        
     }
 
@@ -100,7 +100,7 @@ class WalletCeateTest extends BaseCase
         $resultBody = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id', 'closing_date', 'invoice_date'], $resultBody);
         $bodyParams = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id', 'closing_date', 'invoice_date'], $bodyParams);
 
-        $this->assertEquals($bodyParams + ['installement_type' => 'fixed'], $resultBody);
+        $this->assertEquals($bodyParams + ['installement_type' => 'fixed', 'deleted_at' => null, 'metafield' => null, 'archived' => false], $resultBody);
        
     }
 
@@ -138,7 +138,7 @@ class WalletCeateTest extends BaseCase
         $resultBody = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id'], $resultBody);
         $bodyParams = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id'], $bodyParams);
 
-        $this->assertEquals($bodyParams + ['installement_type' => 'fixed'], $resultBody);
+        $this->assertEquals($bodyParams + ['installement_type' => 'fixed', 'deleted_at' => null, 'metafield' => null, 'archived' => false], $resultBody);
        
     }
 
@@ -175,7 +175,7 @@ class WalletCeateTest extends BaseCase
         $resultBody = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id'], $resultBody);
         $bodyParams = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id'], $bodyParams);
 
-        $this->assertEquals($bodyParams + ['installement_type' => 'fixed'], $resultBody);
+        $this->assertEquals($bodyParams + ['installement_type' => 'fixed', 'deleted_at' => null, 'metafield' => null, 'archived' => false], $resultBody);
        
     }
 
@@ -212,7 +212,7 @@ class WalletCeateTest extends BaseCase
         $resultBody = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id'], $resultBody);
         $bodyParams = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id'], $bodyParams);
 
-        $this->assertEquals($bodyParams + ['installement_type' => 'fixed'], $resultBody);
+        $this->assertEquals($bodyParams + ['installement_type' => 'fixed', 'deleted_at' => null, 'metafield' => null, 'archived' => false], $resultBody);
        
     }
 
@@ -249,7 +249,7 @@ class WalletCeateTest extends BaseCase
         $resultBody = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id'], $resultBody);
         $bodyParams = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id'], $bodyParams);
 
-        $this->assertEquals($bodyParams + ['installement_type' => 'fixed'], $resultBody);
+        $this->assertEquals($bodyParams + ['installement_type' => 'fixed', 'deleted_at' => null, 'metafield' => null, 'archived' => false], $resultBody);
        
     }
 
@@ -286,7 +286,7 @@ class WalletCeateTest extends BaseCase
         $resultBody = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id'], $resultBody);
         $bodyParams = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id'], $bodyParams);
 
-        $this->assertEquals($bodyParams + ['installement_type' => 'fixed'], $resultBody);
+        $this->assertEquals($bodyParams + ['installement_type' => 'fixed', 'deleted_at' => null, 'metafield' => null, 'archived' => false], $resultBody);
        
     }
 
@@ -346,7 +346,7 @@ class WalletCeateTest extends BaseCase
         $resultBody = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id', 'closing_date', 'invoice_date'], $resultBody);
         $_assertions = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id', 'closing_date', 'invoice_date'], $_assertions);
 
-        $this->assertEquals($_assertions + ['installement_type' => 'fixed'], $resultBody);
+        $this->assertEquals($_assertions + ['installement_type' => 'fixed', 'deleted_at' => null, 'metafield' => null, 'archived' => false], $resultBody);
        
     }
 

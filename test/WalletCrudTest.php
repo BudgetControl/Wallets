@@ -64,7 +64,7 @@ class WalletCrudTest extends BaseCase
 
         $this->assertEquals(200, $result->getStatusCode());
         $resultBody = (array) json_decode((string) $result->getBody());
-        $this->assertEquals($wallet->toArray(), $resultBody);
+        $this->assertEquals($wallet->makeHidden(['opening_balance'])->toArray(), $resultBody);
     }
 
     public function testUpdate()
@@ -103,8 +103,8 @@ class WalletCrudTest extends BaseCase
 
         $this->assertEquals(200, $result->getStatusCode());
         $wallet = Wallet::where('workspace_id', $argv['wsid'])->where('uuid', $argv['uuid'])->first();
-        $resultBody = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id'], $wallet->toArray());
-        $bodyParams = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id'], $bodyParams);
+        $resultBody = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id', 'opening_balance'], $wallet->toArray());
+        $bodyParams = $this->removeKeysFromAssertions(['id', 'created_at', 'updated_at', 'uuid', 'workspace_id', 'opening_balance'], $bodyParams);
 
         $this->assertEquals($bodyParams + ['installement_type' => 'fixed'], $resultBody);
     }
